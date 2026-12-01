@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#211a14">
   <title>보리 빗질 — 강아지 털 빗어 주기</title>
   <meta name="description" content="누워 있는 골든 리트리버 보리의 엉킨 털을 결 따라 빗어 주는 1인칭 힐링 게임">
-  <link rel="stylesheet" href="style.css?v=1">
+  <link rel="stylesheet" href="style.css?v=2">
   <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
@@ -31,8 +31,10 @@
   <section id="intro" class="overlay">
     <div class="card">
       <p class="eyebrow" data-i18n="eyebrow"></p>
-      <h1 data-i18n="title"></h1>
-      <p class="lede" data-i18n-html="lede"></p>
+      <h1 data-i18n-var="titleOf"></h1>
+      <p class="lede" data-i18n-var="lede"></p>
+      <p class="pick" data-i18n="pick"></p>
+      <div class="breeds" id="breeds"></div>
       <p class="sound" data-i18n="sound"></p>
       <button id="startBtn" class="primary" disabled>…</button>
       <p class="credits" data-i18n-html="credits"></p>
@@ -41,15 +43,16 @@
 
   <section id="done" class="overlay soft hide">
     <div class="card small">
-      <h2 data-i18n="doneTitle"></h2>
+      <h2 data-i18n-var="doneTitle"></h2>
       <p class="lede" id="doneBody"></p>
       <div class="btns">
         <button id="keepBtn" class="primary" data-i18n="keep"></button>
         <button id="againBtn" class="ghost" data-i18n="again"></button>
+        <button id="otherBtn" class="ghost" data-i18n="otherDog"></button>
       </div>
     </div>
   </section>
 
-  <script type="module" src="js/main.js?v=1"></script>
+  <script type="module" src="js/main.js?v=2"></script>
 </body>
 </html>

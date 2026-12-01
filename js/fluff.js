@@ -1,7 +1,7 @@
 // 빠진 털: 빗에 엉겨 붙는 뭉치, 바닥에 쌓이는 털 더미, 공중에 날리는 털 부스러기
 import * as THREE from 'three';
 import { furMaterial, SEG, mulberry } from './fur.js';
-import { golden } from './dog.js';
+import { undercoatColor } from './dog.js';
 import { PAD } from './brush.js';
 
 const s2l = c => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
@@ -19,7 +19,7 @@ function strandGeo(count) {
 }
 
 // 털 덩어리 (가닥 k번째 뿌리를 rootFn(k/N) 로 정함 → 앞에서부터 보이면 점점 자라는 덩어리)
-function blob(count, uniforms, rootFn, { len = [0.012, 0.022], seed = 3, light = false } = {}) {
+function blob(count, uniforms, rootFn, { len = [0.012, 0.022], seed = 3, light = false, tangle = [0.75, 1] } = {}) {
   const rng = mulberry(seed);
   const root = new Float32Array(count * 3), norm = new Float32Array(count * 3), col = new Float32Array(count * 3);
   const info = new Float32Array(count * 4), state = new Float32Array(count * 4), clump = new Float32Array(count * 3);
@@ -28,8 +28,8 @@ function blob(count, uniforms, rootFn, { len = [0.012, 0.022], seed = 3, light =
     rootFn(i / count, rng, p, n);
     root.set([p.x, p.y, p.z], i * 3); norm.set([n.x, n.y, n.z], i * 3);
     d.set(rng() - 0.5, rng() - 0.5, rng() - 0.5).cross(n).normalize();
-    state.set([d.x, d.y, d.z, 0.75 + rng() * 0.25], i * 4);
-    const c = golden(light ? 0.72 + rng() * 0.28 : 0.6 + rng() * 0.38);  // 빠지는 털은 속털이라 밝은 크림
+    state.set([d.x, d.y, d.z, tangle[0] + rng() * (tangle[1] - tangle[0])], i * 4);
+    const c = undercoatColor(light ? 0.3 + rng() * 0.7 : rng());  // 빠지는 털은 속털이라 밝은 색
     col.set([s2l(c[0]), s2l(c[1]), s2l(c[2])], i * 3);
     info.set([len[0] + rng() * (len[1] - len[0]), 0.0007 * (0.7 + rng() * 0.6), rng(), 1.1], i * 4);
   }
@@ -44,19 +44,38 @@ function blob(count, uniforms, rootFn, { len = [0.012, 0.022], seed = 3, light =
   const u = { ...uniforms, uBreath: { value: 0 }, uWag: { value: 0 }, uTailLift: { value: 0 }, uKick: { value: 0 }, uHead: { value: 0 }, uEar: { value: 0 }, uGravity: { value: new THREE.Vector3(0, -0.1, 0) } };
   const mesh = new THREE.Mesh(g, furMaterial(u));
   mesh.frustumCulled = false;
+  mesh.userData.light = light; mesh.userData.seed = seed;
   return mesh;
+}
+
+// 견종이 바뀌면 털 뭉치 색도 그 아이 속털 색으로
+export function recolorBlob(mesh) {
+  const a = mesh.geometry.attributes.aCol, rng = mulberry(mesh.userData.seed * 7 + 1);
+  for (let i = 0; i < a.count; i++) { const c = undercoatColor(mesh.userData.light ? 0.3 + rng() * 0.7 : rng()); a.setXYZ(i, s2l(c[0]), s2l(c[1]), s2l(c[2])); }
+  a.needsUpdate = true;
 }
 
 // 빗 핀 사이에 엉겨 붙는 털: 얇게 깔렸다가 점점 두툼해짐 (빗 좌표: 핀 끝 y=0, 쿠션 y≈0.012)
 export const BRUSH_CAP = 3600;   // 빗이 꽉 차는 가닥 수 (빠진 털 가닥 기준)
-export function brushClump(uniforms) {
-  const N = 4200;
-  // 핀 사이에 펠트처럼 뭉친 털: 처음엔 핀 뿌리 쪽, 찰수록 핀 끝 아래까지 부풀어 오름
+export function brushClump(uniforms, N = 7000) {
+  // 핀 사이에 펠트처럼 뭉친 털 덩어리의 겉면에서 털이 삐죽삐죽 (찰수록 덩어리가 커짐)
+  // main 의 펠트 크기와 같은 식: 반지름 (w/2·(0.8+0.3f), 0.0015+0.009f, d/2·(0.8+0.3f)), 가운데 y = 0.011 - 0.6·ry
   return blob(N, uniforms, (f, rng, p, n) => {
-    const spread = 0.75 + f * 0.35;
-    p.set((rng() - 0.5) * PAD.w * spread, 0.011 - (0.002 + f * 0.016) * Math.pow(rng(), 0.7), (rng() - 0.5) * PAD.d * spread);
-    n.set(rng() - 0.5, (rng() - 0.6) * 0.9, rng() - 0.5).normalize();
-  }, { len: [0.012, 0.026], seed: 11, light: true });
+    const rx = PAD.w * 0.5 * (0.8 + f * 0.3), ry = 0.0015 + f * 0.009, rz = PAD.d * 0.5 * (0.8 + f * 0.3);
+    if (rng() < 0.75) {
+      // 핀 끝 쪽 넓은 면: 타원 안에 고르게
+      const r = Math.sqrt(rng()), a = rng() * Math.PI * 2, u = r * Math.cos(a), v = r * Math.sin(a);
+      p.set(u * rx, 0.011 - ry * 0.6 - ry * Math.sqrt(Math.max(0, 1 - r * r)), v * rz);
+      n.set(u * 0.6, -1, v * 0.6).normalize();
+    } else {
+      const a = rng() * Math.PI * 2, e = Math.acos(rng() * 2 - 1);
+      n.set(Math.sin(e) * Math.cos(a), Math.cos(e), Math.sin(e) * Math.sin(a));
+      if (n.y > 0.3) n.y = -n.y; // 쿠션 쪽(위)은 가려지니 아래쪽에 몰기
+      p.set(n.x * rx, 0.011 - ry * 0.6 + n.y * ry, n.z * rz);
+      n.set(n.x / rx, n.y / ry, n.z / rz).normalize();
+    }
+    n.x += (rng() - 0.5) * 0.8; n.z += (rng() - 0.5) * 0.8; n.normalize();
+  }, { len: [0.014, 0.03], seed: 11, light: true, tangle: [0.0, 0.35] });
 }
 
 // 바닥 털 더미: 반구가 커지는 모양 (반지름 r(f))

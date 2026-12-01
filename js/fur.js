@@ -2,7 +2,7 @@
 // - 가닥마다 방향(결)과 엉킴 정도를 GPU 속성으로 가짐 → 빗질하면 그 자리 가닥만 바뀜
 // - Kajiya-Kay 반사광: 결이 정리되면 윤기 띠가 한 방향으로 모여 반짝임
 import * as THREE from 'three';
-import { DEFORM_GLSL, LANDMARK, furFix, coatTone, golden } from './dog.js';
+import { deformGLSL, B, strandColor, undercoatColor } from './dog.js';
 
 export const SEG = 6;
 const v3 = () => new THREE.Vector3();
@@ -27,38 +27,35 @@ function vnoise(x, y, z) {
 }
 export const fbm = (x, y, z) => vnoise(x, y, z) * 0.55 + vnoise(x * 2.1 + 7, y * 2.1 + 3, z * 2.1 + 1) * 0.3 + vnoise(x * 4.3 + 2, y * 4.3 + 9, z * 4.3 + 5) * 0.15;
 
-// ── 부위 판정 ──
-const TB = LANDMARK.tailBase, TT = LANDMARK.tailTip;
-const TA = new THREE.Vector2(TT.x - TB.x, TT.z - TB.z).normalize();
+// ── 부위 판정 (견종 설정 B.lm 기준) ──
+const tailDir = new WeakMap();
 export function regionOf(p) {
+  const L = B.lm, TB = L.tailBase;
+  let ta = tailDir.get(B);
+  if (!ta) tailDir.set(B, ta = new THREE.Vector2(L.tailTip.x - TB.x, L.tailTip.z - TB.z).normalize());
   const rx = p.x - TB.x, rz = p.z - TB.z;
-  const along = rx * TA.x + rz * TA.y, perp = rx * -TA.y + rz * TA.x;
-  const tail = smooth(-0.005, 0.05, along) * (1 - smooth(0.06, 0.09, Math.abs(perp))) * smooth(-0.54, -0.58, p.z);
-  const head = smooth(0.1, 0.18, p.z) * smooth(-0.07, 0.0, p.x);
-  const muzzle = smooth(0.29, 0.34, p.z) * head;
-  const legs = (1 - tail) * (1 - head) * smooth(-0.04, -0.1, p.x);
-  const neck = (1 - head) * smooth(-0.04, 0.06, p.z) * (1 - smooth(0.12, 0.18, p.z)) * (1 - legs);
-  const belly = (1 - legs) * (1 - head) * (1 - tail) * smooth(0.04, -0.03, p.x);
-  return { tail, head, muzzle, legs, neck, belly, along };
+  const along = rx * ta.x + rz * ta.y, perp = rx * -ta.y + rz * ta.x;
+  const tail = smooth(-0.005, 0.05, along) * (1 - smooth(L.tailWidth, L.tailWidth + 0.03, Math.abs(perp))) * smooth(L.tailGate + 0.02, L.tailGate - 0.02, p.z);
+  const head = smooth(...L.head.z, p.z) * smooth(...L.head.x, p.x);
+  const muzzle = smooth(...L.muzzle, p.z) * head;
+  const legs = (1 - tail) * (1 - head) * smooth(...L.legsX, p.x);
+  const neck = (1 - head) * smooth(L.neckZ[0], L.neckZ[1], p.z) * (1 - smooth(L.neckZ[2], L.neckZ[3], p.z)) * (1 - legs);
+  const belly = (1 - legs) * (1 - head) * (1 - tail) * smooth(...L.bellyX, p.x);
+  const tailLen = Math.hypot(L.tailTip.x - TB.x, L.tailTip.z - TB.z);
+  return { tail, head, muzzle, legs, neck, belly, along: along / tailLen, ta };
 }
 
-// 자연스러운 털 결 (머리→꼬리, 등→배, 다리는 발끝 쪽)
-const FLOW = {
-  body: new THREE.Vector3(-0.5, 0, -1).normalize(),
-  head: new THREE.Vector3(0.25, 0, -1).normalize(),
-  front: new THREE.Vector3(-0.48, 0, 0.88).normalize(),
-  hind: new THREE.Vector3(-0.95, 0, 0.3).normalize(),
-  tail: new THREE.Vector3(TA.x, 0, TA.y),
-};
+// 자연스러운 털 결 (머리→꼬리, 등→배, 다리는 발끝 쪽, 꼬리는 끝 쪽)
+const fv = a => new THREE.Vector3(...a).normalize();
 export function flowAt(p, n, out = v3()) {
-  const r = regionOf(p);
-  const front = smooth(-0.12, 0.0, p.z);
+  const r = regionOf(p), F = B.flow;
+  const front = smooth(...B.lm.frontZ, p.z);
   out.set(0, 0, 0)
-    .addScaledVector(FLOW.body, Math.max(0, 1 - r.tail - r.head - r.legs))
-    .addScaledVector(FLOW.head, r.head)
-    .addScaledVector(FLOW.front, r.legs * front)
-    .addScaledVector(FLOW.hind, r.legs * (1 - front))
-    .addScaledVector(FLOW.tail, r.tail);
+    .addScaledVector(fv(F.body), Math.max(0, 1 - r.tail - r.head - r.legs))
+    .addScaledVector(fv(F.head), r.head)
+    .addScaledVector(fv(F.front), r.legs * front)
+    .addScaledVector(fv(F.hind), r.legs * (1 - front))
+    .addScaledVector(new THREE.Vector3(r.ta.x, 0, r.ta.y), r.tail);
   out.y -= 0.35; // 아래로 처지는 경향
   out.addScaledVector(n, -out.dot(n));
   if (out.lengthSq() < 1e-6) out.set(0, 0, -1).addScaledVector(n, -n.z);
@@ -66,8 +63,8 @@ export function flowAt(p, n, out = v3()) {
 }
 
 // ── 셰이더 ──
-const VERT = /* glsl */`
-${DEFORM_GLSL}
+const VERT = deform => /* glsl */`
+${deform}
 attribute vec2 aT;          // (0..1 뿌리→끝, 좌우 -1/1)
 attribute vec3 aRoot;
 attribute vec3 aNorm;
@@ -179,10 +176,10 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-export function furMaterial(uniforms, loose = false) {
+export function furMaterial(uniforms, loose = false, deform = deformGLSL()) {
   return new THREE.ShaderMaterial({
     uniforms: { ...uniforms, uLoose: { value: loose ? 1 : 0 }, uWidthScale: { value: 1 } },
-    vertexShader: VERT, fragmentShader: FRAG,
+    vertexShader: VERT(deform), fragmentShader: FRAG,
     side: THREE.DoubleSide,
   });
 }
@@ -259,11 +256,10 @@ export class Coat {
       if (P.y < 0.012 || (N.y < -0.55 && P.y < 0.06)) continue; // 바닥에 닿은 아랫면
       let [r, g, b] = sample(s.uv[0], s.uv[1]);
       const lum = 0.3 * r + 0.59 * g + 0.11 * b;
-      const reg0 = regionOf(P);
-      if (lum < 0.24 + reg0.head * 0.1) continue; // 눈 · 코 · 발바닥
-      const fixd = furFix(r, g, b);
-      [r, g, b] = golden(clamp(coatTone(P, 0.3 * fixd[0] + 0.59 * fixd[1] + 0.11 * fixd[2]) + (rng() - 0.5) * 0.14, 0, 1));
       const reg = regionOf(P);
+      // 눈 · 코 · 발바닥: 보리는 어두운 곳 전부, 다른 아이들은 털이 검을 수 있어서 얼굴만
+      if (B.tone === 'golden' ? lum < 0.24 + reg.head * 0.1 : lum < 0.16 * reg.head) continue;
+      [r, g, b] = strandColor(P, [r, g, b], rng() - 0.5);
       // 빠질 털: 엉덩이·옆구리·목에 뭉쳐 있음
       const clump = fbm(P.x * 9 + 3, P.y * 9, P.z * 9);
       if (loose) {
@@ -272,17 +268,18 @@ export class Coat {
         if (rng() > zone * smooth(0.48, 0.66, clump)) continue;
       }
       // 부위별 털 길이
-      let len = 0.03 * (1 - reg.belly * 0.3);
-      len = len * (1 - reg.legs) + 0.013 * reg.legs * (1 + smooth(-0.15, -0.05, P.x));
-      len = len * (1 - reg.head) + (0.013 * (1 - reg.muzzle) + 0.006 * reg.muzzle) * reg.head;
-      len = len * (1 - reg.neck * 0.0) + 0.012 * reg.neck;
-      len = len * (1 - reg.tail) + 0.048 * reg.tail * (1 - smooth(0.25, 0.4, reg.along) * 0.4);
+      const H = B.hair;
+      let len = H.body * (1 - reg.belly * (1 - H.belly));
+      len = len * (1 - reg.legs) + H.legs * reg.legs * (1 + smooth(-0.15, -0.05, P.x));
+      len = len * (1 - reg.head) + (H.head * (1 - reg.muzzle) + H.muzzle * reg.muzzle) * reg.head;
+      len += H.neck * reg.neck; // 목둘레 갈기
+      len = len * (1 - reg.tail) + H.tail * reg.tail * (1 - smooth(0.7, 1.1, reg.along) * 0.4);
       len *= 0.8 + rng() * 0.4;
       if (loose) len *= 1.25;
       const width = (loose ? 0.0007 : 0.0008) * (0.75 + rng() * 0.5) * (0.6 + 0.4 * smooth(0.006, 0.03, len));
       // 색: 스캔 텍스처 + 가닥마다 약간씩 다르게 (속털은 밝은 크림색)
       const vary = 0.72 + rng() * 0.36;
-      if (loose) { const k = 0.55; r = r + (0.93 - r) * k; g = g + (0.84 - g) * k; b = b + (0.7 - b) * k; }
+      if (loose) { const u = undercoatColor(rng()), k = 0.6; r += (u[0] - r) * k; g += (u[1] - g) * k; b += (u[2] - b) * k; }
       cols.push(s2l(clamp(r * vary, 0, 1)), s2l(clamp(g * vary, 0, 1)), s2l(clamp(b * vary * 0.97, 0, 1)));
       roots.push(P.x, P.y, P.z);
       norms.push(N.x, N.y, N.z);
@@ -341,6 +338,7 @@ export class Coat {
     this.stateAttr.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('aState', this.stateAttr);
     this.mesh = new THREE.Mesh(geo, furMaterial(uniforms, loose));
+    this.geo = geo;
     this.mesh.frustumCulled = false;
 
     // 격자: 빗 주변 털을 빨리 찾기
@@ -465,6 +463,8 @@ export class Coat {
     });
     return got;
   }
+
+  dispose() { this.geo.dispose(); this.mesh.material.dispose(); this.grid.clear(); }
 
   remaining() { let c = 0; for (let i = 0; i < this.count; i++) if (this.state[i * 4 + 3] > 0) c++; return c; }
 }

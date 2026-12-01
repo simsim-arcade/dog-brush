@@ -1,6 +1,6 @@
 {
   "title": "보리 빗질",
-  "description": "산책하고 온 골든 리트리버 보리의 엉킨 털을 결 따라 빗어 주는 1인칭 힐링 게임. 빗에 모인 털을 떼다 보면 강아지 한 마리가 더 생겨요.",
+  "description": "보리(골든 리트리버)·장군(셰퍼드)·누룽지(황구) 중 하나를 골라 엉킨 털을 결 따라 빗어 주는 1인칭 힐링 게임. 빗에 엉긴 털은 손으로 쭉 당겨 떼어 내요.",
   "author": "심심풀이",
   "category": "황당",
   "emoji": "🐕",
@@ -9,36 +9,36 @@
     "short": false,
     "zero": true
   },
-  "controls": "강아지 몸 위를 꾹 눌러 끌면 빗질 · 빈 곳을 끌면 둘러보기 · 휠/두 손가락으로 가까이 · 털 떼기",
+  "controls": "강아지를 골라 몸 위를 꾹 눌러 끌면 빗질 · 털 떼기 → 털 뭉치를 집어 당기기 · 빈 곳을 끌면 둘러보기 · 휠/두 손가락으로 가까이",
   "repo": "https://github.com/simsim-arcade/dog-brush",
   "i18n": {
     "en": {
       "title": "Brush Bori",
-      "description": "Bori the golden retriever just got back from a walk with a tangled coat. Brush it along the grain in this cozy first-person grooming game — pull enough fur off the brush and you’ll have a second dog.",
-      "controls": "Hold and drag on the dog to brush · Drag empty space to look around · Scroll or pinch to zoom · Clean the brush",
+      "description": "Pick Bori (golden retriever), Janggun (German shepherd) or Nurungji (Korean yellow dog) and brush their tangled coat along the grain. Pinch the fur wad off the brush by hand — pull enough and you’ll have a second dog.",
+      "controls": "Pick a dog · Hold and drag on it to brush · Clean brush → pinch and pull the fur off · Drag empty space to look around · Scroll or pinch to zoom",
       "author": "SimsimPuri"
     },
     "ja": {
       "title": "ボリのブラッシング",
-      "description": "散歩帰りのゴールデンレトリバー、ボリの毛がぼさぼさ。毛並みに沿ってブラッシングしてあげる一人称の癒やしゲーム。ブラシにたまった毛を集めると、もう一匹できちゃうかも。",
+      "description": "ボリ(ゴールデン)・チャングン(シェパード)・ヌルンジ(黄色い雑種)から一匹選んで、もつれた毛を毛並みに沿ってブラッシング。ブラシにたまった毛は手でつまんで引きはがします。",
       "controls": "犬の体を押したままドラッグでブラッシング · 何もない所をドラッグで見回す · ホイール/ピンチで拡大 · ブラシの毛を取る",
       "author": "シムシムプリ"
     },
     "zh": {
       "title": "给宝里梳毛",
-      "description": "散步回来的金毛宝里毛乱成一团。顺着毛的方向一下一下梳顺它，第一人称治愈游戏。把梳子上的毛攒起来，都能再拼出一只狗了。",
+      "description": "从宝里(金毛)、将军(德牧)、锅巴(黄狗)中选一只，顺着毛给它梳顺。梳子上缠的毛要用手捏住扯下来。",
       "controls": "按住狗狗身体拖动来梳毛 · 拖动空白处环顾四周 · 滚轮/双指缩放 · 清理梳子上的毛",
       "author": "SimsimPuri"
     },
     "fr": {
       "title": "Brosser Bori",
-      "description": "Bori, le golden retriever, rentre de promenade avec le poil tout emmêlé. Brossez-le dans le sens du poil dans ce jeu cocooning à la première personne — avec tout le poil récupéré, on pourrait faire un deuxième chien.",
+      "description": "Choisissez Bori (golden), Janggun (berger allemand) ou Nurungji (chien jaune coréen) et brossez son poil emmêlé dans le bon sens. La bourre coincée dans la brosse s’arrache à la main.",
       "controls": "Maintenir et glisser sur le chien pour brosser · Glisser dans le vide pour regarder autour · Molette/pincer pour zoomer · Nettoyer la brosse",
       "author": "SimsimPuri"
     },
     "de": {
       "title": "Bori bürsten",
-      "description": "Golden Retriever Bori kommt vom Spaziergang zurück, das Fell völlig zerzaust. Bürste es in Wuchsrichtung in diesem gemütlichen Ego-Pflegespiel — mit den ausgekämmten Haaren könnte man glatt einen zweiten Hund bauen.",
+      "description": "Wähle Bori (Golden Retriever), Janggun (Schäferhund) oder Nurungji (koreanischer gelber Hund) und bürste das verfilzte Fell in Wuchsrichtung. Die Haare in der Bürste zupfst du mit der Hand heraus.",
       "controls": "Auf dem Hund gedrückt halten und ziehen zum Bürsten · Leere Stelle ziehen zum Umschauen · Mausrad/Pinch zum Zoomen · Bürste säubern",
       "author": "SimsimPuri"
     }

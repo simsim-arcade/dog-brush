@@ -61,3 +61,16 @@ button.ghost:hover { background: rgba(255, 255, 255, .08); }
   .load { bottom: calc(76px + env(safe-area-inset-bottom)); width: 90px; }
 }
 .clean[hidden] { display: none; }
+
+/* 강아지 고르기 */
+.pick { margin: 18px 0 10px; font-size: 12px; letter-spacing: .08em; color: #c3b6a3; font-weight: 700; }
+.breeds { display: flex; gap: 8px; justify-content: center; margin: 0 0 22px; }
+.breed { flex: 1; max-width: 140px; padding: 12px 8px 10px; border: 1.5px solid rgba(246, 239, 227, .22); border-radius: 18px; background: rgba(35, 27, 20, .45); color: var(--paper); font: inherit; cursor: pointer; transition: border-color .2s, background .2s, transform .15s; backdrop-filter: blur(6px); }
+.breed:hover { transform: translateY(-2px); background: rgba(35, 27, 20, .6); }
+.breed.on { border-color: var(--gold); background: rgba(226, 165, 78, .18); }
+.breed b { display: block; font-size: 17px; font-weight: 900; }
+.breed span { display: block; margin-top: 2px; font-size: 12px; color: #e3d5c0; }
+.breed small { display: block; margin-top: 5px; font-size: 11px; color: #a99c8a; }
+.breed.loading { opacity: .6; }
+.card { width: min(480px, calc(100% - 32px)); }
+@media (max-width: 640px) { .breed { padding: 10px 4px 8px; } .breed b { font-size: 15px; } .breed small { display: none; } .lede { font-size: 14px; margin-top: 14px; } }

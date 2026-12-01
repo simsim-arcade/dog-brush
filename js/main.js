@@ -2,14 +2,15 @@
 // 점수 없음. 털이 정리되는 걸 보고, 빗에 털이 모이는 걸 떼어 내고, 강아지가 좋아하는 걸 보는 게임
 import * as THREE from 'three';
 import { setRenderer } from './assets.js';
-import { loadDog, makeDeformUniforms, LANDMARK } from './dog.js';
+import { loadDog, makeDeformUniforms, LANDMARK, BREEDS, BREED_KEYS, setBreed, undercoatColor } from './dog.js';
 import { Coat, SurfaceSampler } from './fur.js';
 import { buildRoom, KEY_DIR, KEY_COLOR } from './scene.js';
 import { buildBrush } from './brush.js';
-import { brushClump, BRUSH_CAP, furPile, PILE_MAX, pileRadius, Wisps, feltMat } from './fluff.js';
+import { brushClump, BRUSH_CAP, furPile, PILE_MAX, pileRadius, Wisps, feltMat, recolorBlob } from './fluff.js';
+import { Hand } from './hand.js';
 import { PAD } from './brush.js';
 import { AudioEngine } from './audio.js';
-import { t, setLang, onLang, applyStatic } from './i18n.js';
+import { t, setLang, onLang, applyStatic, setVars } from './i18n.js';
 
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
@@ -78,14 +79,16 @@ const game = {
 };
 const brush = { pos: new THREE.Vector3(0.3, 0.25, 0), quat: new THREE.Quaternion(), hit: null, contact: false, last: null, speed: 0, tangle: 0, press: 0 };
 
-let dog, coat, loose, brushObj, clump, pile, wisps, room, audio = null, ready = false;
+let dog, coat, loose, brushObj, clump, pile, wisps, room, hand, audio = null, ready = false;
+let breedKey = BREED_KEYS.includes(params.get('dog')) ? params.get('dog') : (localStorage.getItem('bori-dog') in BREEDS ? localStorage.getItem('bori-dog') : 'bori');
+let sampler = null, loadingBreed = null;
 let heightGrid = null;
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 const ui = {
   hud: document.getElementById('hud'), hint: document.getElementById('hint'), toast: document.getElementById('toast'),
   pct: document.getElementById('pct'), bar: document.getElementById('bar'), grams: document.getElementById('grams'),
-  clean: document.getElementById('cleanBtn'), load: document.getElementById('load'), loadFill: document.getElementById('loadFill'),
+  clean: document.getElementById('cleanBtn'), cleanLabel: document.querySelector('#cleanBtn [data-i18n]'), load: document.getElementById('load'), loadFill: document.getElementById('loadFill'),
   intro: document.getElementById('intro'), start: document.getElementById('startBtn'),
   done: document.getElementById('done'), doneBody: document.getElementById('doneBody'),
 };
@@ -95,28 +98,17 @@ async function init() {
   applyStatic();
   ui.start.textContent = t('loading');
   room = await buildRoom(scene, renderer, quality);
-  dog = await loadDog('assets/dog/bori.glb', deform);
-  scene.add(dog.mesh);
-  const sampler = new SurfaceSampler(dog.geometry);
-  coat = new Coat({ sampler, sample: dog.sample, count: quality.coat, uniforms: furUniforms });
-  coat.messUp(1);
-  scene.add(coat.mesh);
-  loose = new Coat({ sampler, sample: dog.sample, count: quality.loose, uniforms: furUniforms, loose: true, seed: 99 });
-  loose.messUp(2);
-  scene.add(loose.mesh);
-  game.g0 = coat.groomed;
+  scene.add(camera); // 손이 카메라에 붙어 있음
 
   brushObj = buildBrush();
   scene.add(brushObj.group);
-  clump = brushClump(furUniforms);
+  clump = brushClump(furUniforms, isTouch ? 3500 : 7000);
   brushObj.tilt.add(clump);
-  // 빗 핀 사이 펠트 뭉치
-  clump.userData.felt = feltMat();
+  clump.userData.felt = feltMat(0xf2e2c8, true); // 빗 핀 사이 털 뭉치 자리 (위치 계산용, 보이지 않음 — 털 가닥만으로 충분히 북슬북슬)
+  clump.userData.felt.material.visible = false;
   brushObj.tilt.add(clump.userData.felt);
 
-
   pile = furPile(furUniforms, isTouch ? 12000 : 26000);
-  pile.position.set(-0.27, 0.009, -0.6);
   scene.add(pile);
   pile.add(makePuppyFace());
   pile.userData.core = feltMat(0xb48a5c, true); // 털 더미 속 (가닥 아래 채움, 짙게 → 털 사이가 깊어 보임)
@@ -124,22 +116,57 @@ async function init() {
 
   wisps = new Wisps(isTouch ? 260 : 520);
   scene.add(wisps.points);
+  hand = await Hand.load(camera);
+  await loadBreed(breedKey);
+}
+
+// 강아지 바꾸기: 몸 · 털 · 빠질 털을 새로 만들고 상태 초기화
+async function loadBreed(key) {
+  loadingBreed = key;
+  const b = setBreed(key);
+  const d = await loadDog(b, deform);
+  if (loadingBreed !== key) { d.geometry.dispose(); d.mesh.material.dispose(); return; } // 그 사이 다른 아이를 고름
+  if (dog) { scene.remove(dog.mesh); dog.geometry.dispose(); dog.mesh.material.dispose(); dog.map.dispose(); }
+  if (coat) { scene.remove(coat.mesh); coat.dispose(); }
+  if (loose) { scene.remove(loose.mesh); loose.dispose(); }
+  dog = d;
+  scene.add(dog.mesh);
+  sampler = new SurfaceSampler(dog.geometry);
+  coat = new Coat({ sampler, sample: dog.sample, count: quality.coat, uniforms: furUniforms });
+  coat.messUp(1);
+  scene.add(coat.mesh);
+  loose = new Coat({ sampler, sample: dog.sample, count: quality.loose, uniforms: furUniforms, loose: true, seed: 99 });
+  loose.messUp(2);
+  scene.add(loose.mesh);
+  if (perf.level < 4) coat.setDensity(perf.level);
   buildHeightGrid();
+  // 털 뭉치 · 털 더미도 이 아이 속털 색으로
+  recolorBlob(clump); recolorBlob(pile);
+  const u = undercoatColor(0.6);
+  clump.userData.felt.material.color.setRGB(u[0] * 0.95, u[1] * 0.92, u[2] * 0.88, THREE.SRGBColorSpace);
+  pile.userData.core.material.color.setRGB(u[0] * 0.72, u[1] * 0.66, u[2] * 0.6, THREE.SRGBColorSpace);
+  pile.position.set(b.pilePos[0], 0.009, b.pilePos[1]);
+  breedKey = key;
+  localStorage.setItem('bori-dog', key);
+  Object.assign(game, { done: false, collected: 0, pile: 0, load: 0, comfort: 0, fullShown: false, sweetShown: false, puppy: 0 });
+  game.g0 = coat.groomed;
+  if (wisps) wisps.clear();
+  loadingBreed = null;
 }
 
 // 털 더미에 붙일 눈 · 코 (다 빗으면 털 강아지가 됨)
 function makePuppyFace() {
   const g = new THREE.Group();
   const black = new THREE.MeshStandardMaterial({ color: 0x0d0907, roughness: 0.15, envMapIntensity: 1.4 });
-  // 반지름 0.12 털 더미 표면 기준 (털 사이로 살짝 튀어나오게)
+  // 반지름 0.12 털 더미 표면 기준, 위에서 내려다봐도 보이게 조금 높이 (털 사이로 살짝 튀어나오게)
   for (const s of [-1, 1]) {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0105, 16, 12), black);
-    eye.position.set(0.124, 0.05, s * 0.036);
+    eye.position.set(0.094, 0.068, s * 0.03);
     g.add(eye);
   }
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.013, 16, 12), black);
   nose.scale.set(0.8, 0.72, 1);
-  nose.position.set(0.15, 0.016, 0);
+  nose.position.set(0.13, 0.047, 0);
   g.add(nose);
   g.visible = false;
   g.name = 'face';
@@ -213,6 +240,7 @@ canvas.addEventListener('pointerdown', e => {
     return;
   }
   pointer.x = e.clientX; pointer.y = e.clientY;
+  if (game.clean) { pointer.down = true; pointer.id = e.pointerId; pointer.mode = 'clean'; cleanDown(); if (audio) audio.resume(); return; }
   pointer.down = true; pointer.id = e.pointerId; pointer.moved = 0;
   const hit = castPointer(e.clientX, e.clientY);
   pointer.mode = (hit && hit.dog && e.button === 0) ? 'brush' : 'look';
@@ -236,6 +264,7 @@ canvas.addEventListener('pointermove', e => {
   }
   const dx = e.clientX - pointer.x, dy = e.clientY - pointer.y;
   pointer.x = e.clientX; pointer.y = e.clientY; pointer.over = true;
+  if (game.clean) return;
   if (pointer.down && pointer.mode === 'look' && e.pointerId === pointer.id) {
     cam.yawT = clamp(cam.yawT - dx * 0.0045, ...LIM.yaw);
     cam.pitchT = clamp(cam.pitchT + dy * 0.0035, ...LIM.pitch);
@@ -245,19 +274,26 @@ canvas.addEventListener('pointermove', e => {
 const endPointer = e => {
   touches.delete(e.pointerId);
   if (touches.size < 2) pinch = null;
-  if (e.pointerId === pointer.id) { pointer.down = false; pointer.mode = null; brush.contact = false; brush.last = null; canvas.classList.remove('dragging'); }
+  if (e.pointerId === pointer.id) {
+    if (pointer.mode === 'clean') cleanUp();
+    pointer.down = false; pointer.mode = null; brush.contact = false; brush.last = null; canvas.classList.remove('dragging');
+  }
 };
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') pointer.over = false; });
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
-  if (!game.started) return;
+  if (!game.started || game.clean) return;
   cam.distT = clamp(cam.distT * Math.exp(e.deltaY * 0.0012), ...LIM.dist);
   const hit = castPointer(e.clientX, e.clientY);
   if (hit && hit.dog && e.deltaY < 0) cam.focus.lerp(hit.point, 0.5);
 }, { passive: false });
-addEventListener('keydown', e => { if ((e.key === 'c' || e.key === 'C' || e.key === ' ') && game.started) { e.preventDefault(); cleanBrush(); } });
+addEventListener('keydown', e => {
+  if (!game.started) return;
+  if (e.key === 'c' || e.key === 'C' || e.key === ' ') { e.preventDefault(); cleanBrush(); }
+  if (e.key === 'Escape' && game.clean && game.clean.phase !== 'grab') endClean();
+});
 
 // ── 빗 ──
 const tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpM = new THREE.Matrix4();
@@ -267,6 +303,7 @@ const smoothN = new THREE.Vector3(0, 1, 0);
 const UP = new THREE.Vector3(0, 1, 0);
 
 function updateBrush(dt) {
+  if (game.clean) { canvas.classList.remove('brush'); if (audio) audio.brush(0, 0, false, dt); return; }
   let hit = (pointer.over || pointer.down) ? castPointer(pointer.x, pointer.y) : null;
   if (window.__brushAt) hit = { point: new THREE.Vector3(...window.__brushAt), normal: UP, dog: false };
   brush.hit = hit;
@@ -357,20 +394,151 @@ function groomAt(c, n, moved, dt) {
   if (c.distanceTo(LANDMARK.ear) < 0.1 && Math.random() < dt * 2) game.earT = 1;
 }
 
-// 빗에 붙은 털 떼어 털 더미로
+// ── 손으로 털 떼기 ──
+// 털 떼기를 누르면 빗을 눈앞으로 들어 올리고, 오른손이 나옴.
+// 털 뭉치를 꾹 집어서 당기면 쭉 늘어나다가 뜯어지고, 놓으면 털 더미로 던짐
+const HOLD = new THREE.Vector3(-0.045, -0.05, -0.3);   // 카메라 앞, 살짝 왼쪽 아래
+const TEAR = 0.065;                                     // 이만큼 당기면 뜯어짐 (m)
+const camRight = new THREE.Vector3(), camUp = new THREE.Vector3(), camFwd = new THREE.Vector3();
+const clumpCenter = new THREE.Vector3(), handTarget = new THREE.Vector3(), planePt = new THREE.Vector3();
+const pullPlane = new THREE.Plane();
+
 function cleanBrush() {
-  if (game.load < 40 || game.flying) return;
-  if (audio) audio.puff();
-  const fly = new THREE.Mesh(clump.geometry.clone(), clump.material);
-  fly.frustumCulled = false;
-  clump.updateMatrixWorld();
-  clump.matrixWorld.decompose(fly.position, fly.quaternion, fly.scale);
-  scene.add(fly);
-  const to = pile.position.clone().add(new THREE.Vector3(0, pileRadius(Math.min(1, (game.pile + game.load) / PILE_MAX)) * 0.55, 0));
-  game.flying = { mesh: fly, from: fly.position.clone(), to, t: 0, amount: game.load };
-  for (let i = 0; i < 6; i++) wisps.spawn(fly.position.clone(), new THREE.Vector3(rand(-0.08, 0.08), rand(0.05, 0.15), rand(-0.08, 0.08)), rand(0.015, 0.03));
-  game.load = 0;
-  game.fullShown = false;
+  if (game.clean) { endClean(); return; }
+  if (game.load < 40 || game.flying || !game.started) return;
+  game.clean = { phase: 'raise', t: 0, pull: new THREE.Vector3(), grab: null, pulled: null, base: null, crack: 0 };
+  pointer.down = false; brush.contact = false; brush.last = null;
+  ui.hint.textContent = t(isTouch ? 'pullHintTouch' : 'pullHint'); ui.hint.classList.remove('fade');
+  clearTimeout(hintTimer);
+  if (audio) audio.burst({ dur: 0.25, freq: 1200, q: 0.6, gain: 0.08, attack: 0.05 });
+}
+
+function endClean() {
+  const c = game.clean;
+  if (!c) return;
+  if (c.pulled && !c.torn) { scene.remove(c.pulled); disposeTree(c.pulled); game.hideLoad = false; }
+  game.clean = null;
+  ui.hint.classList.add('fade');
+}
+
+function disposeTree(o) { o.traverse(m => { if (m.isMesh && m.userData.ownGeo) m.geometry.dispose(); }); }
+
+// 포인터가 가리키는 곳을 털 뭉치 높이의 평면 위로
+function pointerOnPlane(out) {
+  ndc.set((pointer.x / innerWidth) * 2 - 1, -(pointer.y / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  return raycaster.ray.intersectPlane(pullPlane, out);
+}
+
+function cleanDown() {
+  const c = game.clean;
+  if (!c || c.phase !== 'ready') return;
+  // 털 뭉치 근처를 눌렀을 때만 집음 (화면 거리)
+  const sp = clumpCenter.clone().project(camera);
+  const sx = (sp.x + 1) / 2 * innerWidth, sy = (1 - sp.y) / 2 * innerHeight;
+  if (Math.hypot(pointer.x - sx, pointer.y - sy) > Math.max(110, innerWidth * 0.12)) return;
+  c.phase = 'grab'; c.t = 0; c.torn = false;
+  c.grab = pointerOnPlane(new THREE.Vector3()) || clumpCenter.clone();
+  c.pull.set(0, 0, 0);
+  // 빗의 털 뭉치를 복사해서 손에 쥘 덩어리로 (원래 것은 숨김)
+  const g = new THREE.Group();
+  const m1 = new THREE.Mesh(clump.geometry.clone(), clump.material); m1.frustumCulled = false; m1.userData.ownGeo = true;
+  const m2 = new THREE.Mesh(clump.userData.felt.geometry, clump.userData.felt.material);
+  m2.position.copy(clump.userData.felt.position); m2.scale.copy(clump.userData.felt.scale);
+  g.add(m1, m2);
+  brushObj.tilt.updateMatrixWorld();
+  brushObj.tilt.matrixWorld.decompose(g.position, g.quaternion, g.scale);
+  scene.add(g);
+  c.pulled = g; c.base = g.position.clone();
+  game.hideLoad = true;
+  if (audio) audio.pluck(2);
+}
+
+function cleanUp() {
+  const c = game.clean;
+  if (!c || c.phase !== 'grab') return;
+  if (c.torn) {
+    // 털 더미로 휙
+    const to = pile.position.clone().add(new THREE.Vector3(0, pileRadius(Math.min(1, (game.pile + c.amount) / PILE_MAX)) * 0.55, 0));
+    game.flying = { obj: c.pulled, from: c.pulled.position.clone(), to, t: 0, amount: c.amount };
+    c.pulled = null;
+    c.phase = 'leave'; c.t = 0;
+    if (audio) audio.burst({ dur: 0.18, freq: 900, q: 0.6, gain: 0.12, attack: 0.03 });
+  } else {
+    // 덜 당겼으면 제자리로
+    scene.remove(c.pulled); disposeTree(c.pulled); c.pulled = null;
+    game.hideLoad = false;
+    c.phase = 'ready';
+    ui.hint.textContent = t('pullMore'); ui.hint.classList.remove('fade');
+  }
+}
+
+function updateClean(dt) {
+  const c = game.clean;
+  camRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
+  camUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
+  camera.getWorldDirection(camFwd);
+  if (c) {
+    c.t += dt;
+    if (c.phase === 'raise' && c.t > 0.45) { c.phase = 'ready'; c.t = 0; }
+    // 빗: 눈앞에 들고, 핀(털 뭉치)이 나를 보게
+    const target = camera.localToWorld(HOLD.clone());
+    brush.pos.lerp(target, 1 - Math.exp(-10 * dt));
+    up.copy(camFwd).addScaledVector(camUp, 0.25).normalize();
+    fwd.copy(camUp).multiplyScalar(-0.75).addScaledVector(camRight, -0.55); fwd.addScaledVector(up, -fwd.dot(up)).normalize();
+    side.crossVectors(up, fwd).normalize();
+    tmpM.makeBasis(side, up, fwd);
+    tmpQ.setFromRotationMatrix(tmpM);
+    brush.quat.slerp(tmpQ, 1 - Math.exp(-10 * dt));
+    brushObj.group.position.copy(brush.pos);
+    brushObj.group.quaternion.copy(brush.quat);
+    brushObj.group.visible = true;
+    brushObj.tilt.rotation.set(0, 0, 0);
+  }
+  clump.userData.felt.getWorldPosition(clumpCenter);
+  pullPlane.setFromNormalAndCoplanarPoint(camFwd, clumpCenter);
+
+  let show = false, pinchK = 0;
+  if (c && (c.phase === 'raise' || c.phase === 'ready')) {
+    show = c.phase === 'ready' || c.t > 0.2;
+    // 털 뭉치 앞에서 손가락을 벌리고 대기, 포인터 쪽으로 살짝 따라감
+    handTarget.copy(clumpCenter).addScaledVector(camRight, 0.05).addScaledVector(camUp, -0.03).addScaledVector(camFwd, -0.025);
+    if (pointerOnPlane(planePt)) { const d = planePt.sub(clumpCenter); if (d.length() > 0.06) d.setLength(0.06); handTarget.addScaledVector(d, 0.6); }
+  } else if (c && c.phase === 'grab') {
+    show = true; pinchK = 1;
+    if (pointerOnPlane(planePt)) c.pull.copy(planePt).sub(c.grab);
+    // 당기는 쪽은 화면 앞쪽으로도 살짝 (손이 빗에서 멀어지게)
+    const dist = c.pull.length();
+    handTarget.copy(clumpCenter).addScaledVector(camFwd, -0.012).add(c.pull);
+    if (!c.torn) {
+      const k = clamp(dist / TEAR, 0, 1);
+      // 쭉 늘어남: 빗에 붙은 채로 손 쪽으로 끌려 나옴
+      c.pulled.position.copy(c.base).addScaledVector(c.pull, 0.55 * k);
+      c.pulled.scale.setScalar(1 + 0.18 * k);
+      const dd = Math.max(0, dist - c.crack);
+      if (dd > 0.006) { c.crack = dist; if (audio) audio.burst({ dur: 0.04, freq: rand(2500, 6000), q: 2, gain: 0.07 + k * 0.08 }); if (Math.random() < 0.5) wisps.spawn(clumpCenter.clone().addScaledVector(c.pull, 0.5), new THREE.Vector3(rand(-0.03, 0.03), rand(0.01, 0.05), rand(-0.03, 0.03)), rand(0.01, 0.018)); }
+      if (dist > TEAR) {
+        // 뜯어짐!
+        c.torn = true; c.amount = game.load;
+        game.load = 0; game.fullShown = false; game.hideLoad = false;
+        if (audio) audio.puff();
+        for (let i = 0; i < 7; i++) wisps.spawn(clumpCenter.clone(), new THREE.Vector3(rand(-0.06, 0.06), rand(0.02, 0.1), rand(-0.06, 0.06)), rand(0.012, 0.025));
+        ui.hint.textContent = t('tossHint');
+        c.handOff = c.pulled.position.clone().sub(handTarget);
+      }
+    } else {
+      // 손에 쥔 채로 따라옴
+      c.pulled.position.copy(handTarget).add(c.handOff);
+      c.pulled.scale.setScalar(1.12);
+    }
+  } else if (c && c.phase === 'leave') {
+    show = c.t < 0.25; pinchK = 0;
+    handTarget.copy(clumpCenter).addScaledVector(camRight, 0.08).add(c.pull);
+    if (c.t > 0.55) { game.clean = null; ui.hint.classList.add('fade'); }
+  }
+  hand.pinchT = damp(hand.pinchT || 0, pinchK, 16, dt);
+  hand.pose(hand.pinchT);
+  hand.update(dt, handTarget.lengthSq() ? handTarget : clumpCenter, show);
 }
 
 function updateFlying(dt) {
@@ -378,12 +546,12 @@ function updateFlying(dt) {
   if (!f) return;
   f.t += dt / 0.75;
   const k = clamp(f.t, 0, 1), e = k * k * (3 - 2 * k);
-  f.mesh.position.lerpVectors(f.from, f.to, e);
-  f.mesh.position.y += Math.sin(k * Math.PI) * 0.14;
-  f.mesh.rotation.z += dt * 6;
-  f.mesh.scale.setScalar(1 - 0.25 * k);
+  f.obj.position.lerpVectors(f.from, f.to, e);
+  f.obj.position.y += Math.sin(k * Math.PI) * 0.14;
+  f.obj.rotation.z += dt * 6;
+  f.obj.scale.setScalar(1 - 0.3 * k);
   if (k >= 1) {
-    scene.remove(f.mesh); f.mesh.geometry.dispose();
+    scene.remove(f.obj); disposeTree(f.obj);
     game.pile += f.amount;
     if (audio) audio.plop();
     game.flying = null;
@@ -449,14 +617,17 @@ function updatePile(dt, time) {
   game.puppy = damp(game.puppy, game.done ? 1 : 0, 2, dt);
   face.visible = game.puppy > 0.05;
   face.scale.setScalar(Math.max(0.001, game.puppy) * pileRadius(f) / 0.12);
-  pile.rotation.y = -2.1;
+  // 털 강아지 얼굴은 나를 보게
+  const dx = camera.position.x - pile.position.x, dz = camera.position.z - pile.position.z;
+  pile.rotation.y = damp(pile.rotation.y, Math.atan2(-dz, dx), 3, dt);
   pile.scale.y = 1 + game.puppy * Math.sin(time * 9) * 0.04;
-  const lf = Math.min(1, game.load / BRUSH_CAP);
+  const lf = game.hideLoad ? 0 : Math.min(1, game.load / BRUSH_CAP);
   clump.geometry.instanceCount = Math.round(clump.geometry.attributes.aRoot.count * lf);
   const felt = clump.userData.felt;
   felt.visible = lf > 0.02;
-  felt.scale.set(PAD.w * 0.5 * (0.8 + lf * 0.3), 0.0015 + lf * 0.009, PAD.d * 0.5 * (0.8 + lf * 0.3));
-  felt.position.y = 0.011 - felt.scale.y * 0.6;
+  // 털 가닥이 겉에 오도록 속 덩어리는 조금 작게
+  felt.scale.set(PAD.w * 0.5 * (0.8 + lf * 0.3) * 0.74, (0.0015 + lf * 0.009) * 0.7, PAD.d * 0.5 * (0.8 + lf * 0.3) * 0.74);
+  felt.position.y = 0.011 - (0.0015 + lf * 0.009) * 0.6;
   const core = pile.userData.core;
   core.visible = f > 0.002;
   const R = pileRadius(f) * 0.84;
@@ -476,7 +647,7 @@ function showHint() {
   clearTimeout(hintTimer); hintTimer = setTimeout(() => ui.hint.classList.add('fade'), 9000);
 }
 function progress() {
-  const goal = game.g0 + (1 - game.g0) * 0.74;
+  const goal = game.g0 + (1 - game.g0) * BREEDS[breedKey].goal;
   const g = clamp((coat.groomed - game.g0) / (goal - game.g0), 0, 1);
   const l = clamp(game.collected / (loose.count * 0.78), 0, 1);
   return clamp(g * 0.7 + l * 0.3, 0, 1);
@@ -491,7 +662,8 @@ function updateUI(dt) {
   ui.pct.textContent = Math.floor(p * 100) + '%';
   ui.bar.style.width = (p * 100).toFixed(1) + '%';
   ui.grams.textContent = t('grams', { g: grams() });
-  ui.clean.hidden = !(game.load > BRUSH_CAP * 0.35) || !!game.flying;
+  ui.clean.hidden = game.clean ? game.clean.phase === 'grab' || game.clean.phase === 'leave' : !(game.load > BRUSH_CAP * 0.35) || !!game.flying;
+  ui.cleanLabel.textContent = t(game.clean ? 'back' : 'clean');
   ui.load.classList.toggle('on', game.load > 0);
   ui.loadFill.style.width = (game.load / BRUSH_CAP * 100).toFixed(0) + '%';
   if (game.load >= BRUSH_CAP * 0.98 && !game.fullShown) { game.fullShown = true; toast(t('full'), 3200); }
@@ -501,9 +673,10 @@ function updateUI(dt) {
 function finish() {
   game.done = true;
   if (audio) audio.chime();
-  if (game.load > 40) cleanBrush(); // 빗에 남은 털도 털 더미로
+  if (game.load > 40) { game.pile += game.load; game.load = 0; } // 빗에 남은 털도 털 더미로
   setTimeout(() => {
     ui.doneBody.innerHTML = t('doneBody', { g: grams() });
+    setVars({ name: dogName() }); applyStatic();
     ui.done.classList.remove('hide');
   }, 1400);
 }
@@ -512,24 +685,54 @@ function restart() {
   ui.done.classList.add('hide');
   coat.messUp(1 + Math.floor(Math.random() * 1000));
   loose.messUp(2);
-  Object.assign(game, { done: false, collected: 0, pile: 0, load: 0, comfort: 0, fullShown: false, sweetShown: false });
+  Object.assign(game, { done: false, collected: 0, pile: 0, load: 0, comfort: 0, fullShown: false, sweetShown: false, puppy: 0 });
   game.g0 = coat.groomed;
   wisps.clear();
+  if (game.clean) endClean();
 }
+
+// 강아지 고르기 (첫 화면)
+const breedsEl = document.getElementById('breeds');
+function dogName() { return t(`dogs.${breedKey}.name`); }
+function renderBreeds() {
+  setVars({ name: dogName() });
+  breedsEl.innerHTML = BREED_KEYS.map(k => `<button class="breed${k === breedKey ? ' on' : ''}${k === loadingBreed ? ' loading' : ''}" data-dog="${k}"><b>${t(`dogs.${k}.name`)}</b><span>${t(`dogs.${k}.breed`)}</span><small>${t(`dogs.${k}.note`)}</small></button>`).join('');
+  applyStatic();
+}
+breedsEl.addEventListener('click', async e => {
+  const b = e.target.closest('.breed');
+  if (!b || !ready || b.dataset.dog === breedKey && !loadingBreed) return;
+  const key = b.dataset.dog;
+  ui.start.disabled = true; ui.start.textContent = t('loading');
+  loadingBreed = key; renderBreeds();
+  await loadBreed(key);
+  if (loadingBreed) return;
+  renderBreeds();
+  ui.start.disabled = false; ui.start.textContent = t('start');
+});
+document.getElementById('otherBtn').addEventListener('click', () => {
+  ui.done.classList.add('hide');
+  game.started = false;
+  ui.hud.hidden = true;
+  ui.intro.classList.remove('hide');
+  ui.start.textContent = t('start');
+  renderBreeds();
+});
 
 ui.clean.addEventListener('click', () => cleanBrush());
 document.getElementById('keepBtn').addEventListener('click', () => ui.done.classList.add('hide'));
 document.getElementById('againBtn').addEventListener('click', restart);
 document.querySelectorAll('.lang button').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang)));
 onLang(() => {
-  applyStatic();
+  renderBreeds();
   if (ready && !game.started) ui.start.textContent = t('start');
   if (game.started) showHint();
   if (game.done) ui.doneBody.innerHTML = t('doneBody', { g: grams() });
 });
 
 ui.start.addEventListener('click', () => {
-  if (!ready) return;
+  if (!ready || loadingBreed) return;
+  if (game.done || game.collected > 0) restart(); // 다른 아이로 다시 시작할 때
   game.started = true;
   ui.intro.classList.add('hide');
   ui.hud.hidden = false;
@@ -565,6 +768,7 @@ function frame(fixedDt) {
   updateCamera(dt);
   if (ready) {
     updateBrush(dt);
+    updateClean(dt);
     updateDog(dt);
     updateFlying(dt);
     updatePile(dt, time);
@@ -588,6 +792,7 @@ addEventListener('resize', () => {
 
 init().then(() => {
   ready = true;
+  renderBreeds();
   if (params.has('density')) { perf.level = +params.get('density'); perf.checks = 4; coat.setDensity(perf.level); }
   ui.start.disabled = false;
   ui.start.textContent = t('start');
@@ -603,7 +808,7 @@ init().then(() => {
       pointer.down = false; brush.last = null; frame(1 / 60);
     };
     window.__hover = (x, y) => { pointer.over = true; pointer.x = x; pointer.y = y; for (let i = 0; i < 20; i++) frame(1 / 60); };
-    Object.assign(window, { __clump: () => clump, __pile: () => pile, __brush: () => brushObj, __game: game, __cam: cam, __coat: coat, __loose: loose, __progress: progress, __clean: cleanBrush, __finish: finish });
+    Object.assign(window, { __pointer: pointer, __cleanDown: cleanDown, __cleanUp: cleanUp, __clumpScreen: () => { const p = clumpCenter.clone().project(camera); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; }, __clump: () => clump, __pile: () => pile, __brush: () => brushObj, __game: game, __cam: cam, __coat: coat, __loose: loose, __progress: progress, __clean: cleanBrush, __finish: finish });
   }
   loop();
   window.__ready = true;
