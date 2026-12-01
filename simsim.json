@@ -1,5 +1,5 @@
 {
-  "title": "보리 빗질",
+  "title": "보송보송 빗질",
   "description": "보리(골든 리트리버)·장군(셰퍼드)·누룽지(황구) 중 하나를 골라 엉킨 털을 결 따라 빗어 주는 1인칭 힐링 게임. 빗에 엉긴 털은 손으로 쭉 당겨 떼어 내요.",
   "author": "심심풀이",
   "category": "황당",
@@ -13,31 +13,31 @@
   "repo": "https://github.com/simsim-arcade/dog-brush",
   "i18n": {
     "en": {
-      "title": "Brush Bori",
+      "title": "Fluffy Grooming",
       "description": "Pick Bori (golden retriever), Janggun (German shepherd) or Nurungji (Korean yellow dog) and brush their tangled coat along the grain. Pinch the fur wad off the brush by hand — pull enough and you’ll have a second dog.",
       "controls": "Pick a dog · Hold and drag on it to brush · Clean brush → pinch and pull the fur off · Drag empty space to look around · Scroll or pinch to zoom",
       "author": "SimsimPuri"
     },
     "ja": {
-      "title": "ボリのブラッシング",
+      "title": "ふわふわブラッシング",
       "description": "ボリ(ゴールデン)・チャングン(シェパード)・ヌルンジ(黄色い雑種)から一匹選んで、もつれた毛を毛並みに沿ってブラッシング。ブラシにたまった毛は手でつまんで引きはがします。",
       "controls": "犬の体を押したままドラッグでブラッシング · 何もない所をドラッグで見回す · ホイール/ピンチで拡大 · ブラシの毛を取る",
       "author": "シムシムプリ"
     },
     "zh": {
-      "title": "给宝里梳毛",
+      "title": "毛茸茸梳毛时间",
       "description": "从宝里(金毛)、将军(德牧)、锅巴(黄狗)中选一只，顺着毛给它梳顺。梳子上缠的毛要用手捏住扯下来。",
       "controls": "按住狗狗身体拖动来梳毛 · 拖动空白处环顾四周 · 滚轮/双指缩放 · 清理梳子上的毛",
       "author": "SimsimPuri"
     },
     "fr": {
-      "title": "Brosser Bori",
+      "title": "Brossage tout doux",
       "description": "Choisissez Bori (golden), Janggun (berger allemand) ou Nurungji (chien jaune coréen) et brossez son poil emmêlé dans le bon sens. La bourre coincée dans la brosse s’arrache à la main.",
       "controls": "Maintenir et glisser sur le chien pour brosser · Glisser dans le vide pour regarder autour · Molette/pincer pour zoomer · Nettoyer la brosse",
       "author": "SimsimPuri"
     },
     "de": {
-      "title": "Bori bürsten",
+      "title": "Flauschig gebürstet",
       "description": "Wähle Bori (Golden Retriever), Janggun (Schäferhund) oder Nurungji (koreanischer gelber Hund) und bürste das verfilzte Fell in Wuchsrichtung. Die Haare in der Bürste zupfst du mit der Hand heraus.",
       "controls": "Auf dem Hund gedrückt halten und ziehen zum Bürsten · Leere Stelle ziehen zum Umschauen · Mausrad/Pinch zum Zoomen · Bürste säubern",
       "author": "SimsimPuri"

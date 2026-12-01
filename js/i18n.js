@@ -1,8 +1,7 @@
 // 한국어 / English
 const STRINGS = {
   ko: {
-    title: '보리 빗질',
-    titleOf: '{name} 빗질',
+    title: '보송보송 빗질',
     eyebrow: 'GROOMING TIME',
     lede: '산책하고 돌아온 {nameI} 털이 엉망진창이에요.<br>털 결을 따라 살살 빗어 주세요. 빠진 털은 빗에 모여요.',
     pick: '오늘은 누구를 빗겨 줄까요?',
@@ -36,8 +35,7 @@ const STRINGS = {
   },
 
   en: {
-    title: 'Brush Bori',
-    titleOf: 'Brush {name}',
+    title: 'Fluffy Grooming',
     eyebrow: 'GROOMING TIME',
     lede: '{nameI} just got back from a walk and that coat is a mess.<br>Brush along the grain — the loose fur collects on the brush.',
     pick: 'Who’s getting brushed today?',
@@ -101,7 +99,7 @@ export function setVars(v) { vars = v; }
 export function applyStatic() {
   document.documentElement.lang = lang;
   document.querySelectorAll('[data-i18n-var]').forEach(el => { el.innerHTML = t(el.dataset.i18nVar, vars); });
-  document.title = lang === 'ko' ? '보리 빗질 — 강아지 털 빗어 주기' : 'Brush Bori — groom a fluffy dog';
+  document.title = lang === 'ko' ? '보송보송 빗질 — 강아지 털 빗어 주기' : 'Fluffy Grooming — brush a sleepy dog';
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = t(el.dataset.i18nHtml); });
   document.querySelectorAll('.lang button').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
