@@ -10,7 +10,7 @@ import { brushClump, BRUSH_CAP, furPile, PILE_MAX, pileRadius, Wisps, feltMat, r
 import { Hand } from './hand.js';
 import { PAD } from './brush.js';
 import { AudioEngine } from './audio.js';
-import { t, setLang, onLang, applyStatic, setVars } from './i18n.js';
+import { t, setLang, onLang, applyStatic, setVars, callName } from './i18n.js';
 
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
@@ -32,7 +32,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap; // radius 로 가장자리를 보드랍게
 setRenderer(renderer);
 
 const scene = new THREE.Scene();
@@ -44,9 +44,9 @@ const furUniforms = {
   uTime: { value: 0 },
   uGravity: { value: new THREE.Vector3(0, -0.35, 0) },
   uKeyDir: { value: KEY_DIR.clone() },
-  uKeyCol: { value: new THREE.Vector3(KEY_COLOR.r, KEY_COLOR.g, KEY_COLOR.b).multiplyScalar(1.15) },
-  uSky: { value: new THREE.Vector3(0.3, 0.27, 0.23) },
-  uGround: { value: new THREE.Vector3(0.12, 0.09, 0.065) },
+  uKeyCol: { value: new THREE.Vector3(KEY_COLOR.r, KEY_COLOR.g, KEY_COLOR.b).multiplyScalar(0.95) },
+  uSky: { value: new THREE.Vector3(0.36, 0.32, 0.27) },
+  uGround: { value: new THREE.Vector3(0.16, 0.12, 0.09) },
   uFillDir: { value: new THREE.Vector3(0.6, 0.4, -0.6).normalize() },
   uFillCol: { value: new THREE.Vector3(0.1, 0.1, 0.12) },
 };
@@ -66,6 +66,16 @@ function fitView(reset) {
   cam.yaw = cam.yawT = v.yaw; cam.pitch = cam.pitchT = v.pitch; cam.dist = cam.distT = v.dist;
 }
 fitView(true);
+// 시점 처음으로
+function resetView() {
+  const y = cam.yaw, p = cam.pitch, d = cam.dist;
+  fitView(true);
+  cam.yawT = cam.yaw; cam.pitchT = cam.pitch; cam.distT = cam.dist;
+  cam.yaw = y; cam.pitch = p; cam.dist = d; cam.vy = cam.vp = 0;
+  cam.focus.copy(TARGET0);
+  document.getElementById('viewBtn').classList.remove('on');
+}
+function showResetBtn() { document.getElementById('viewBtn').classList.add('on'); }
 const pointer = { x: 0, y: 0, down: false, mode: null, id: null, over: false, moved: 0 };
 const touches = new Map();
 let pinch = null;
@@ -193,6 +203,22 @@ function buildHeightGrid() {
 // ── 카메라 ──
 const camDir = new THREE.Vector3();
 function updateCamera(dt) {
+  // 손을 떼도 살짝 미끄러지듯 이어서 돎
+  if (!(pointer.down && pointer.mode === 'look') && (Math.abs(cam.vy || 0) > 1e-4 || Math.abs(cam.vp || 0) > 1e-4)) {
+    cam.yawT = clamp(cam.yawT + cam.vy * dt, ...LIM.yaw); cam.pitchT = clamp(cam.pitchT + cam.vp * dt, ...LIM.pitch);
+    const f = Math.exp(-6 * dt); cam.vy *= f; cam.vp *= f;
+  }
+  // 키보드
+  if (keys.size && game.started && !game.clean) {
+    const r = 1.4 * dt;
+    if (keys.has('ArrowLeft') || keys.has('a')) cam.yawT = clamp(cam.yawT - r, ...LIM.yaw);
+    if (keys.has('ArrowRight') || keys.has('d')) cam.yawT = clamp(cam.yawT + r, ...LIM.yaw);
+    if (keys.has('ArrowUp') || keys.has('w')) cam.pitchT = clamp(cam.pitchT + r * 0.7, ...LIM.pitch);
+    if (keys.has('ArrowDown') || keys.has('s')) cam.pitchT = clamp(cam.pitchT - r * 0.7, ...LIM.pitch);
+    if (keys.has('q') || keys.has('-')) cam.distT = clamp(cam.distT * Math.exp(dt * 1.2), ...LIM.dist);
+    if (keys.has('e') || keys.has('=') || keys.has('+')) cam.distT = clamp(cam.distT * Math.exp(-dt * 1.2), ...LIM.dist);
+    showResetBtn();
+  }
   cam.yaw = damp(cam.yaw, cam.yawT, 8, dt);
   cam.pitch = damp(cam.pitch, cam.pitchT, 8, dt);
   cam.dist = damp(cam.dist, cam.distT, 6, dt);
@@ -243,7 +269,9 @@ canvas.addEventListener('pointerdown', e => {
   if (game.clean) { pointer.down = true; pointer.id = e.pointerId; pointer.mode = 'clean'; cleanDown(); if (audio) audio.resume(); return; }
   pointer.down = true; pointer.id = e.pointerId; pointer.moved = 0;
   const hit = castPointer(e.clientX, e.clientY);
-  pointer.mode = (hit && hit.dog && e.button === 0) ? 'brush' : 'look';
+  // 오른쪽·가운데 버튼, Shift+드래그는 강아지 위에서도 둘러보기
+  pointer.mode = (hit && hit.dog && e.button === 0 && !e.shiftKey) ? 'brush' : 'look';
+  cam.vy = 0; cam.vp = 0;
   if (pointer.mode === 'brush' && e.pointerType !== 'mouse') brush.pos.copy(hit.point).addScaledVector(hit.normal, 0.024); // 손가락 위치로 바로
   if (pointer.mode === 'look') canvas.classList.add('dragging');
   brush.last = null;
@@ -256,7 +284,7 @@ canvas.addEventListener('pointermove', e => {
     const d = Math.hypot(a.x - b.x, a.y - b.y);
     cam.distT = clamp(pinch.dist * pinch.d / d, ...LIM.dist);
     const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
-    cam.yawT = clamp(cam.yawT - (cx - pinch.cx) * 0.004, ...LIM.yaw);
+    cam.yawT = clamp(cam.yawT + (cx - pinch.cx) * 0.004, ...LIM.yaw); showResetBtn();
     cam.pitchT = clamp(cam.pitchT + (cy - pinch.cy) * 0.004, ...LIM.pitch);
     pinch.cx = cx; pinch.cy = cy;
     const hit = castPointer(cx, cy); if (hit && hit.dog) cam.focus.copy(hit.point);
@@ -266,8 +294,12 @@ canvas.addEventListener('pointermove', e => {
   pointer.x = e.clientX; pointer.y = e.clientY; pointer.over = true;
   if (game.clean) return;
   if (pointer.down && pointer.mode === 'look' && e.pointerId === pointer.id) {
-    cam.yawT = clamp(cam.yawT - dx * 0.0045, ...LIM.yaw);
-    cam.pitchT = clamp(cam.pitchT + dy * 0.0035, ...LIM.pitch);
+    // 강아지를 잡고 돌리는 느낌 (오른쪽으로 끌면 강아지가 오른쪽으로 돌아감)
+    const k = 2.5 / Math.max(700, Math.min(innerWidth, innerHeight * 1.6));
+    cam.yawT = clamp(cam.yawT + dx * k, ...LIM.yaw);
+    cam.pitchT = clamp(cam.pitchT + dy * k * 0.8, ...LIM.pitch);
+    cam.vy = damp(cam.vy || 0, dx * k * 35, 20, 1 / 60); cam.vp = damp(cam.vp || 0, dy * k * 28, 20, 1 / 60);
+    showResetBtn();
   }
   pointer.moved += Math.abs(dx) + Math.abs(dy);
 });
@@ -285,12 +317,19 @@ canvas.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') po
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
   if (!game.started || game.clean) return;
-  cam.distT = clamp(cam.distT * Math.exp(e.deltaY * 0.0012), ...LIM.dist);
+  cam.distT = clamp(cam.distT * Math.exp(clamp(e.deltaY, -60, 60) * 0.0016), ...LIM.dist);
   const hit = castPointer(e.clientX, e.clientY);
-  if (hit && hit.dog && e.deltaY < 0) cam.focus.lerp(hit.point, 0.5);
+  if (hit && hit.dog && e.deltaY < 0) cam.focus.lerp(hit.point, 0.35);
+  showResetBtn();
 }, { passive: false });
+const keys = new Set();
+addEventListener('keyup', e => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
+addEventListener('blur', () => keys.clear());
+canvas.addEventListener('dblclick', e => { if (!game.started || game.clean) return; const hit = castPointer(e.clientX, e.clientY); if (!hit || !hit.dog) resetView(); });
 addEventListener('keydown', e => {
   if (!game.started) return;
+  if (!e.metaKey && !e.ctrlKey) keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+  if (e.key === 'r' || e.key === 'R') resetView();
   if (e.key === 'c' || e.key === 'C' || e.key === ' ') { e.preventDefault(); cleanBrush(); }
   if (e.key === 'Escape' && game.clean && game.clean.phase !== 'grab') endClean();
 });
@@ -570,7 +609,7 @@ function updateDog(dt) {
   if (game.sighCool <= 0 && game.comfort > 0.55) {
     game.sighCool = rand(14, 24); game.sighTimer = 2.2;
     if (audio) audio.sigh();
-    toast(t('happy'), 2200);
+    toast(t('happy', nameVars()), 2200);
   }
   const sighBoost = game.sighTimer > 0 ? 1 + Math.sin((2.2 - game.sighTimer) / 2.2 * Math.PI) * 1.2 : 1;
   deform.uBreath.value = Math.sin(game.breathPhase) * game.breathAmp * sighBoost;
@@ -676,7 +715,7 @@ function finish() {
   if (game.load > 40) { game.pile += game.load; game.load = 0; } // 빗에 남은 털도 털 더미로
   setTimeout(() => {
     ui.doneBody.innerHTML = t('doneBody', { g: grams() });
-    setVars({ name: dogName() }); applyStatic();
+    setVars(nameVars()); applyStatic();
     ui.done.classList.remove('hide');
   }, 1400);
 }
@@ -694,8 +733,9 @@ function restart() {
 // 강아지 고르기 (첫 화면)
 const breedsEl = document.getElementById('breeds');
 function dogName() { return t(`dogs.${breedKey}.name`); }
+function nameVars() { return { name: dogName(), nameI: callName(dogName()) }; }
 function renderBreeds() {
-  setVars({ name: dogName() });
+  setVars(nameVars());
   breedsEl.innerHTML = BREED_KEYS.map(k => `<button class="breed${k === breedKey ? ' on' : ''}${k === loadingBreed ? ' loading' : ''}" data-dog="${k}"><b>${t(`dogs.${k}.name`)}</b><span>${t(`dogs.${k}.breed`)}</span><small>${t(`dogs.${k}.note`)}</small></button>`).join('');
   applyStatic();
 }
@@ -720,6 +760,7 @@ document.getElementById('otherBtn').addEventListener('click', () => {
 });
 
 ui.clean.addEventListener('click', () => cleanBrush());
+document.getElementById('viewBtn').addEventListener('click', resetView);
 document.getElementById('keepBtn').addEventListener('click', () => ui.done.classList.add('hide'));
 document.getElementById('againBtn').addEventListener('click', restart);
 document.querySelectorAll('.lang button').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang)));
@@ -808,7 +849,7 @@ init().then(() => {
       pointer.down = false; brush.last = null; frame(1 / 60);
     };
     window.__hover = (x, y) => { pointer.over = true; pointer.x = x; pointer.y = y; for (let i = 0; i < 20; i++) frame(1 / 60); };
-    Object.assign(window, { __pointer: pointer, __cleanDown: cleanDown, __cleanUp: cleanUp, __clumpScreen: () => { const p = clumpCenter.clone().project(camera); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; }, __clump: () => clump, __pile: () => pile, __brush: () => brushObj, __game: game, __cam: cam, __coat: coat, __loose: loose, __progress: progress, __clean: cleanBrush, __finish: finish });
+    Object.assign(window, { __scene: scene, __pick: (x, y) => { raycaster.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, -y / innerHeight * 2 + 1), camera); return raycaster.intersectObjects(scene.children, true).slice(0, 4).map(h => (h.object.name || h.object.type) + ":" + (h.object.parent && (h.object.parent.name || h.object.parent.type)) + ":" + h.object.visible + ":" + h.distance.toFixed(3)); }, __pointer: pointer, __cleanDown: cleanDown, __cleanUp: cleanUp, __clumpScreen: () => { const p = clumpCenter.clone().project(camera); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; }, __clump: () => clump, __pile: () => pile, __brush: () => brushObj, __game: game, __cam: cam, __coat: coat, __loose: loose, __progress: progress, __clean: cleanBrush, __finish: finish });
   }
   loop();
   window.__ready = true;

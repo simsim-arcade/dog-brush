@@ -161,17 +161,18 @@ void main() {
   float tl = dot(T, L);
   float kd = sqrt(max(0.0, 1.0 - tl * tl));
   // 뿌리 쪽은 그늘 (털 사이 그림자)
-  float occ = mix(0.42, 1.0, smoothstep(0.0, 0.85, vT));
+  float occ = mix(0.55, 1.0, smoothstep(0.0, 0.85, vT));
   vec3 base = vCol * mix(0.85, 1.05, vT) * mix(0.93, 1.0 + vT * 0.16, vTg); // 엉킨 털끝은 푸석하게 밝고, 정리된 털은 깊은 금색
   vec3 hemi = mix(uGround, uSky, N.y * 0.5 + 0.5);
   vec3 col = base * (uKeyCol * mix(ndl, kd * ndl, 0.45) + hemi + uFillCol * clamp(dot(N, normalize(uFillDir)) * 0.5 + 0.5, 0.0, 1.0)) * occ;
   // 두 겹 반사: 하얀 윤기 + 털색 윤기 (Marschner 흉내)
   vec3 H = normalize(L + V);
-  float s1 = strandSpec(normalize(T + N * 0.1), H, 90.0);
+  float s1 = strandSpec(normalize(T + N * 0.1), H, 60.0);
   float s2 = strandSpec(normalize(T - N * 0.14), H, 22.0);
   float shine = mix(1.0, 0.35, vTg);
-  col += uKeyCol * (s1 * 0.22 + s2 * 0.32 * base) * ndl * shine * smoothstep(0.1, 0.6, vT);
-  gl_FragColor = vec4(col, 1.0);
+  col += uKeyCol * (s1 * 0.14 + s2 * 0.3 * base) * ndl * shine * smoothstep(0.1, 0.6, vT);
+  // 털끝은 가늘게 사라지게 (부드러운 느낌, MSAA alpha-to-coverage)
+  gl_FragColor = vec4(col, 1.0 - smoothstep(0.55, 1.0, vT) * 0.85);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -181,6 +182,7 @@ export function furMaterial(uniforms, loose = false, deform = deformGLSL()) {
     uniforms: { ...uniforms, uLoose: { value: loose ? 1 : 0 }, uWidthScale: { value: 1 } },
     vertexShader: VERT(deform), fragmentShader: FRAG,
     side: THREE.DoubleSide,
+    alphaToCoverage: true,
   });
 }
 
@@ -255,11 +257,16 @@ export class Coat {
       P.fromArray(s.p); N.fromArray(s.n).normalize();
       if (P.y < 0.012 || (N.y < -0.55 && P.y < 0.06)) continue; // 바닥에 닿은 아랫면
       let [r, g, b] = sample(s.uv[0], s.uv[1]);
+      // 감은 눈꺼풀 위에도 짧은 털 (스캔은 눈을 뜬 사진이라 어두움)
+      const lidK = B.eye ? 1 - smooth(0.012, 0.024, P.distanceTo(B.eye)) : 0;
+      if (lidK > 0) { r += (0.78 - r) * lidK; g += (0.66 - g) * lidK; b += (0.5 - b) * lidK; }
       const lum = 0.3 * r + 0.59 * g + 0.11 * b;
       const reg = regionOf(P);
       // 눈 · 코 · 발바닥: 보리는 어두운 곳 전부, 다른 아이들은 털이 검을 수 있어서 얼굴만
       if (B.tone === 'golden' ? lum < 0.24 + reg.head * 0.1 : lum < 0.16 * reg.head) continue;
-      [r, g, b] = strandColor(P, [r, g, b], rng() - 0.5);
+      // 얼굴: 진짜 강아지처럼 털이 짧고 듬성 → 스캔한 얼굴(사진)이 비쳐 보이게
+      if (!loose && rng() < reg.head * (0.35 + reg.muzzle * 0.45)) continue;
+      [r, g, b] = strandColor(P, [r, g, b], rng() - 0.5, reg.head);
       // 빠질 털: 엉덩이·옆구리·목에 뭉쳐 있음
       const clump = fbm(P.x * 9 + 3, P.y * 9, P.z * 9);
       if (loose) {
@@ -274,7 +281,7 @@ export class Coat {
       len = len * (1 - reg.head) + (H.head * (1 - reg.muzzle) + H.muzzle * reg.muzzle) * reg.head;
       len += H.neck * reg.neck; // 목둘레 갈기
       len = len * (1 - reg.tail) + H.tail * reg.tail * (1 - smooth(0.7, 1.1, reg.along) * 0.4);
-      len *= 0.8 + rng() * 0.4;
+      len *= (0.8 + rng() * 0.4) * (1 - reg.head * 0.35);
       if (loose) len *= 1.25;
       const width = (loose ? 0.0007 : 0.0008) * (0.75 + rng() * 0.5) * (0.6 + 0.4 * smooth(0.006, 0.03, len));
       // 색: 스캔 텍스처 + 가닥마다 약간씩 다르게 (속털은 밝은 크림색)
@@ -286,7 +293,7 @@ export class Coat {
       infos.push(len, width, rng(), loose ? 0.9 : 0.25 + reg.tail * 0.3);
       flowAt(P, N, F);
       flows.push(F.x, F.y, F.z);
-      weights.push(len * (1 - reg.head * 0.6) * (N.y > -0.2 && N.x < 0.45 ? 1 : 0.1)); // 카메라에서 닿기 어려운 등 · 바닥 쪽은 조금만
+      weights.push(len * (1 - reg.head) * (N.y > -0.2 && N.x < 0.45 ? 1 : 0.1)); // 카메라에서 닿기 어려운 등 · 바닥 쪽은 조금만
       states.push(0, 0, 0, loose ? 1 : 0);
     }
     this.count = roots.length / 3;
@@ -399,11 +406,12 @@ export class Coat {
       n.fromArray(this.norm, i * 3); f.fromArray(this.flow, i * 3);
       b.crossVectors(n, f);
       const reg = regionOf({ x, y, z });
-      const ang = (fbm(x * 12 + seed, y * 12, z * 12) - 0.5) * 4.5 + (fbm(x * 45, y * 45 + seed, z * 45) - 0.5) * 2.2 + (rng() - 0.5) * 0.35;
+      // 얼굴 털은 늘 결대로 누워 있음 (얼굴이 부스스하면 인형 같아 보여서)
+      const ang = ((fbm(x * 12 + seed, y * 12, z * 12) - 0.5) * 4.5 + (fbm(x * 45, y * 45 + seed, z * 45) - 0.5) * 2.2 + (rng() - 0.5) * 0.35) * (1 - reg.head);
       const d = f.clone().multiplyScalar(Math.cos(ang)).addScaledVector(b, Math.sin(ang));
       // 짧은 털(얼굴·다리)은 덜 엉킴
       const short = Math.max(reg.head, reg.legs * 0.8);
-      const tg = this.loose ? 1 : clamp((0.62 + fbm(x * 6, y * 6 + seed, z * 6) * 0.6) * (1 - short * 0.55), 0, 1);
+      const tg = this.loose ? 1 : clamp((0.62 + fbm(x * 6, y * 6 + seed, z * 6) * 0.6) * (1 - short * 0.55) * (1 - reg.head), 0, 1);
       this.state[i * 4] = d.x; this.state[i * 4 + 1] = d.y; this.state[i * 4 + 2] = d.z; this.state[i * 4 + 3] = tg;
       sum += this.weight[i] * tg;
     }

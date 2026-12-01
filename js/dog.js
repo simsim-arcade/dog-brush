@@ -21,6 +21,7 @@ export const BREEDS = {
     flow: { body: [-0.5, 0, -1], head: [0.25, 0, -1], front: [-0.48, 0, 0.88], hind: [-0.95, 0, 0.3] },
     hair: { body: 0.03, legs: 0.013, head: 0.013, muzzle: 0.006, tail: 0.048, neck: 0.012, belly: 0.7 },
     undercoat: [0.93, 0.84, 0.7], pile: [0.72, 0.28], pilePos: [-0.27, -0.6], goal: 0.74,
+    nose: [0.06, 0.39], eye: V(0.14, 0.088, 0.34), // 스캔에선 눈을 뜨고 있어서 감은 눈으로 그림
   },
   janggun: {
     file: 'assets/dog/shepherd.glb', tone: 'scan', emoji: '🐕‍🦺',
@@ -34,7 +35,7 @@ export const BREEDS = {
     },
     flow: { body: [-0.5, 0, -1], head: [0.1, 0, -1], front: [-0.95, 0, 0.15], hind: [-0.4, 0, -0.9] },
     hair: { body: 0.03, legs: 0.012, head: 0.011, muzzle: 0.006, tail: 0.05, neck: 0.016, belly: 0.75 },
-    undercoat: [0.8, 0.7, 0.56], pile: [0.55, 0.4], pilePos: [-0.25, 0.25], goal: 0.6, // 몸이 크고 닿기 어려운 곳이 많아서 조금 너그럽게
+    undercoat: [0.8, 0.7, 0.56], pile: [0.55, 0.4], pilePos: [-0.25, 0.25], goal: 0.6, nose: [-0.05, 0.4], // 몸이 크고 닿기 어려운 곳이 많아서 조금 너그럽게
   },
   nurungji: {
     file: 'assets/dog/tan.glb', tone: 'scan', emoji: '🐕',
@@ -48,7 +49,7 @@ export const BREEDS = {
     },
     flow: { body: [-0.5, 0, -1], head: [0.25, 0, -1], front: [-0.9, 0, 0.3], hind: [-0.95, 0, -0.2] },
     hair: { body: 0.019, legs: 0.009, head: 0.008, muzzle: 0.005, tail: 0.036, neck: 0.006, belly: 0.75 },
-    undercoat: [0.95, 0.85, 0.66], pile: [0.75, 0.25], pilePos: [-0.25, -0.86], goal: 0.74,
+    undercoat: [0.95, 0.85, 0.66], pile: [0.75, 0.25], pilePos: [-0.25, -0.86], goal: 0.74, nose: [0.06, 0.3],
   },
 };
 export const BREED_KEYS = Object.keys(BREEDS);
@@ -141,10 +142,13 @@ export function golden(t) {
   return [0, 1, 2].map(i => a[i] + (c[i] - a[i]) * k);
 }
 // 털 한 가닥 색 (0..1 sRGB): 보리는 금색 그라데이션, 나머지는 스캔 색 그대로 (채도 살짝 올림)
-export function strandColor(p, rgb, jitter) {
+export function strandColor(p, rgb, jitter, head = 0) {
   if (B.tone === 'golden') {
     const f = furFix(...rgb);
-    return golden(Math.min(1, Math.max(0, coatTone(p, 0.3 * f[0] + 0.59 * f[1] + 0.11 * f[2]) + jitter * 0.14)));
+    const g = golden(Math.min(1, Math.max(0, coatTone(p, 0.3 * f[0] + 0.59 * f[1] + 0.11 * f[2]) + jitter * 0.14)));
+    // 얼굴은 스캔 색(하얀 주둥이 · 눈가 음영)을 살려 따뜻하게만
+    const w = [f[0] * 1.02, f[1] * 0.9, f[2] * 0.72], k = head * 0.75;
+    return g.map((c, i) => c + (Math.min(1, w[i]) - c) * k);
   }
   const l = 0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2];
   return rgb.map(c => Math.min(1, Math.max(0, (l + (c - l) * 1.15) * (1 + jitter * 0.08))));
@@ -213,13 +217,25 @@ export async function loadDog(b, deformUniforms) {
         c = mix(c, vec3(0.86, 0.72, 0.52) * (0.7 + lum * 0.4), max(carpet, wood));
         // 눈 · 코 · 입술 · 발바닥 (어두운 곳)은 털색으로 바꾸지 않고 더 짙게
         furK = smoothstep(0.2, 0.36, lum);
-        diffuseColor.rgb = mix(pow(c * c * 0.55, vec3(2.2)), pow(goldenCoat(c, vDogPos), vec3(2.2)) * 0.55, furK);` : `
+        vec3 coat = mix(goldenCoat(c, vDogPos), c * vec3(1.02, 0.9, 0.72), headMask(vDogPos) * 0.8); // 얼굴은 스캔 사진 느낌 살림
+        diffuseColor.rgb = mix(pow(c * c * 0.55, vec3(2.2)), pow(coat, vec3(2.2)) * mix(0.55, 0.85, headMask(vDogPos)), furK);` : `
         // 털색은 스캔 그대로 (털 밑이라 살짝 어둡게). 얼굴의 아주 어두운 곳(눈·코)만 촉촉하게
         furK = mix(1.0, smoothstep(0.1, 0.24, lum), headMask(vDogPos));
-        diffuseColor.rgb = mix(pow(c * 0.7, vec3(2.2)), pow(c, vec3(2.2)) * 0.62, furK);`}
-      }`).replace('#include <roughnessmap_fragment>', `
+        diffuseColor.rgb = mix(pow(c * 0.7, vec3(2.2)), pow(c, vec3(2.2)) * mix(0.62, 0.9, headMask(vDogPos)), furK);`}
+        ${b.eye ? `
+        // 감은 눈: 어두운 눈자리를 주변 털색으로 덮고, 눈이 있던 자리엔 아몬드 모양 그늘만 살짝 (자는 눈)
+        {
+          vec3 e = vec3(${b.eye.x.toFixed(3)}, ${b.eye.y.toFixed(3)}, ${b.eye.z.toFixed(3)});
+          float lid = 1.0 - smoothstep(0.01, 0.026, distance(vDogPos, e));
+          vec3 lidCol = pow(goldenCoat(vec3(0.7), vDogPos) * vec3(0.95, 0.85, 0.75), vec3(2.2)) * 0.6;
+          float slit = 1.0 - smoothstep(0.04, 0.26, lum);
+          diffuseColor.rgb = mix(diffuseColor.rgb, lidCol * (1.0 - slit * 0.6), lid);
+          furK = max(furK, lid);
+        }` : ''}
+      }
+      float noseK = (1.0 - smoothstep(0.02, 0.035, distance(vDogPos.xz, vec2(${(b.nose || [0, 9]).map(v => v.toFixed(3)).join(', ')})))) * (1.0 - furK);`).replace('#include <roughnessmap_fragment>', `
       #include <roughnessmap_fragment>
-      roughnessFactor = mix(0.36, roughnessFactor, furK); // 촉촉한 코 · 반짝이는 눈`);
+      roughnessFactor = mix(mix(0.8, roughnessFactor, furK), 0.34, noseK); // 코만 촉촉하게, 입술은 보송하게`);
   };
   const mesh = new THREE.Mesh(geometry, material);
   mesh.castShadow = true; mesh.receiveShadow = true;

@@ -12,19 +12,19 @@ export async function buildRoom(scene, renderer, quality) {
   hdr.mapping = THREE.EquirectangularReflectionMapping;
   const env = pmrem.fromEquirectangular(hdr).texture;
   scene.environment = env;
-  scene.environmentIntensity = 0.75;
+  scene.environmentIntensity = 0.9;
   scene.background = hdr;
   scene.backgroundBlurriness = 0.22;
   scene.backgroundIntensity = 0.85;
   scene.backgroundRotation.y = 0; scene.environmentRotation.y = 0;
 
-  const sun = new THREE.DirectionalLight(KEY_COLOR, 2.3);
+  const sun = new THREE.DirectionalLight(KEY_COLOR, 1.8); // 창가 햇빛, 너무 쨍하지 않게
   sun.position.copy(KEY_DIR).multiplyScalar(3).add(new THREE.Vector3(0, 0, -0.2));
   sun.target.position.set(0, 0, -0.2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(quality.shadow, quality.shadow);
   Object.assign(sun.shadow.camera, { left: -1.3, right: 1.3, top: 1.3, bottom: -1.3, near: 0.5, far: 6 });
-  sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.01; sun.shadow.radius = 4;
+  sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.01; sun.shadow.radius = 5;
   scene.add(sun, sun.target);
 
   // 바닥

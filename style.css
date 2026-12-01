@@ -74,3 +74,12 @@ button.ghost:hover { background: rgba(255, 255, 255, .08); }
 .breed.loading { opacity: .6; }
 .card { width: min(480px, calc(100% - 32px)); }
 @media (max-width: 640px) { .breed { padding: 10px 4px 8px; } .breed b { font-size: 15px; } .breed small { display: none; } .lede { font-size: 14px; margin-top: 14px; } }
+
+/* 부드러운 느낌: 따뜻한 비네트 */
+body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 4; background: radial-gradient(ellipse at 50% 45%, rgba(255, 236, 205, 0) 55%, rgba(90, 58, 30, .28) 100%); }
+
+/* 시점 처음으로 */
+.view { position: absolute; left: calc(14px + env(safe-area-inset-left)); top: calc(108px + env(safe-area-inset-top)); width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--glass); color: var(--paper); backdrop-filter: blur(10px); cursor: pointer; pointer-events: auto; opacity: 0; transform: scale(.8); transition: opacity .4s, transform .4s; }
+.view.on { opacity: 1; transform: none; }
+.view:hover { background: rgba(35, 27, 20, .7); }
+@media (max-width: 640px) { .view { top: calc(92px + env(safe-area-inset-top)); } }
