@@ -1,0 +1,46 @@
+{
+  "title": "보리 빗질",
+  "description": "산책하고 온 골든 리트리버 보리의 엉킨 털을 결 따라 빗어 주는 1인칭 힐링 게임. 빗에 모인 털을 떼다 보면 강아지 한 마리가 더 생겨요.",
+  "author": "심심풀이",
+  "category": "황당",
+  "emoji": "🐕",
+  "thumbnail": "thumbnail.jpg",
+  "flags": {
+    "short": false,
+    "zero": true
+  },
+  "controls": "강아지 몸 위를 꾹 눌러 끌면 빗질 · 빈 곳을 끌면 둘러보기 · 휠/두 손가락으로 가까이 · 털 떼기",
+  "repo": "https://github.com/simsim-arcade/dog-brush",
+  "i18n": {
+    "en": {
+      "title": "Brush Bori",
+      "description": "Bori the golden retriever just got back from a walk with a tangled coat. Brush it along the grain in this cozy first-person grooming game — pull enough fur off the brush and you’ll have a second dog.",
+      "controls": "Hold and drag on the dog to brush · Drag empty space to look around · Scroll or pinch to zoom · Clean the brush",
+      "author": "SimsimPuri"
+    },
+    "ja": {
+      "title": "ボリのブラッシング",
+      "description": "散歩帰りのゴールデンレトリバー、ボリの毛がぼさぼさ。毛並みに沿ってブラッシングしてあげる一人称の癒やしゲーム。ブラシにたまった毛を集めると、もう一匹できちゃうかも。",
+      "controls": "犬の体を押したままドラッグでブラッシング · 何もない所をドラッグで見回す · ホイール/ピンチで拡大 · ブラシの毛を取る",
+      "author": "シムシムプリ"
+    },
+    "zh": {
+      "title": "给宝里梳毛",
+      "description": "散步回来的金毛宝里毛乱成一团。顺着毛的方向一下一下梳顺它，第一人称治愈游戏。把梳子上的毛攒起来，都能再拼出一只狗了。",
+      "controls": "按住狗狗身体拖动来梳毛 · 拖动空白处环顾四周 · 滚轮/双指缩放 · 清理梳子上的毛",
+      "author": "SimsimPuri"
+    },
+    "fr": {
+      "title": "Brosser Bori",
+      "description": "Bori, le golden retriever, rentre de promenade avec le poil tout emmêlé. Brossez-le dans le sens du poil dans ce jeu cocooning à la première personne — avec tout le poil récupéré, on pourrait faire un deuxième chien.",
+      "controls": "Maintenir et glisser sur le chien pour brosser · Glisser dans le vide pour regarder autour · Molette/pincer pour zoomer · Nettoyer la brosse",
+      "author": "SimsimPuri"
+    },
+    "de": {
+      "title": "Bori bürsten",
+      "description": "Golden Retriever Bori kommt vom Spaziergang zurück, das Fell völlig zerzaust. Bürste es in Wuchsrichtung in diesem gemütlichen Ego-Pflegespiel — mit den ausgekämmten Haaren könnte man glatt einen zweiten Hund bauen.",
+      "controls": "Auf dem Hund gedrückt halten und ziehen zum Bürsten · Leere Stelle ziehen zum Umschauen · Mausrad/Pinch zum Zoomen · Bürste säubern",
+      "author": "SimsimPuri"
+    }
+  }
+}

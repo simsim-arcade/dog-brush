@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#211a14">
+  <title>보리 빗질 — 강아지 털 빗어 주기</title>
+  <meta name="description" content="누워 있는 골든 리트리버 보리의 엉킨 털을 결 따라 빗어 주는 1인칭 힐링 게임">
+  <link rel="stylesheet" href="style.css?v=1">
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <div class="lang" role="group" aria-label="Language">
+    <button data-lang="ko">한국어</button><button data-lang="en">EN</button>
+  </div>
+
+  <div id="hud" hidden>
+    <div class="meter" id="meter">
+      <div class="row"><span data-i18n="groomed"></span><b id="pct">0%</b></div>
+      <div class="bar"><i id="bar"></i></div>
+      <div class="row sub"><span data-i18n="shed"></span><b id="grams">0g</b></div>
+    </div>
+    <p class="hint" id="hint"></p>
+    <p class="toast" id="toast" role="status"></p>
+    <button class="clean" id="cleanBtn" hidden><span class="dot"></span><span data-i18n="clean"></span></button>
+    <div class="load" id="load" aria-hidden="true"><i id="loadFill"></i></div>
+  </div>
+
+  <section id="intro" class="overlay">
+    <div class="card">
+      <p class="eyebrow" data-i18n="eyebrow"></p>
+      <h1 data-i18n="title"></h1>
+      <p class="lede" data-i18n-html="lede"></p>
+      <p class="sound" data-i18n="sound"></p>
+      <button id="startBtn" class="primary" disabled>…</button>
+      <p class="credits" data-i18n-html="credits"></p>
+    </div>
+  </section>
+
+  <section id="done" class="overlay soft hide">
+    <div class="card small">
+      <h2 data-i18n="doneTitle"></h2>
+      <p class="lede" id="doneBody"></p>
+      <div class="btns">
+        <button id="keepBtn" class="primary" data-i18n="keep"></button>
+        <button id="againBtn" class="ghost" data-i18n="again"></button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="js/main.js?v=1"></script>
+</body>
+</html>

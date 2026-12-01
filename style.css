@@ -1,0 +1,63 @@
+:root { --paper: #f6efe3; --ink: #231b14; --gold: #e2a54e; --glass: rgba(35, 27, 20, .5); }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #211a14; color: var(--paper); font-family: 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+#scene { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#scene.brush { cursor: none; }
+#scene.dragging { cursor: grabbing; }
+
+.overlay { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(circle at 50% 60%, rgba(35, 27, 20, .25), rgba(35, 27, 20, .86)); transition: opacity .6s; z-index: 10; }
+.overlay.soft { background: radial-gradient(circle at 50% 50%, rgba(35, 27, 20, .15), rgba(35, 27, 20, .55)); }
+.overlay.hide { opacity: 0; pointer-events: none; }
+.card { width: min(460px, calc(100% - 40px)); text-align: center; }
+.card.small { padding: 28px 26px 24px; border-radius: 26px; background: rgba(35, 27, 20, .72); backdrop-filter: blur(14px); }
+.eyebrow { margin: 0 0 10px; font-size: 11px; letter-spacing: .3em; color: var(--gold); font-weight: 700; }
+h1 { margin: 0; font-size: clamp(56px, 14vw, 92px); line-height: 1; letter-spacing: -.04em; font-weight: 900; text-shadow: 0 6px 30px rgba(0, 0, 0, .4); }
+h2 { margin: 0 0 6px; font-size: 28px; letter-spacing: -.02em; font-weight: 900; }
+.lede { margin: 22px 0 8px; font-size: 16px; line-height: 1.65; color: #efe6d8; }
+.card.small .lede { margin: 10px 0 20px; }
+.lede b { color: var(--gold); }
+.sound { margin: 0 0 26px; font-size: 13px; color: #c3b6a3; }
+button.primary { border: 0; border-radius: 999px; padding: 16px 38px; font: inherit; font-size: 17px; font-weight: 800; color: var(--ink); background: var(--paper); cursor: pointer; transition: transform .15s, background .15s; }
+button.primary:hover:not(:disabled) { transform: translateY(-2px); background: #fff; }
+button.primary:disabled { opacity: .6; cursor: default; }
+button.ghost { border: 1.5px solid rgba(246, 239, 227, .4); border-radius: 999px; padding: 14px 24px; font: inherit; font-size: 15px; font-weight: 700; color: var(--paper); background: transparent; cursor: pointer; }
+button.ghost:hover { background: rgba(255, 255, 255, .08); }
+.btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.card.small button.primary { padding: 14px 26px; font-size: 15px; }
+.credits { margin: 22px 0 0; font-size: 12px; line-height: 1.6; color: #a99c8a; }
+.credits a { color: #d3c6b3; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+.meter { position: absolute; left: calc(14px + env(safe-area-inset-left)); top: calc(14px + env(safe-area-inset-top)); width: 168px; padding: 11px 14px 10px; border-radius: 18px; background: var(--glass); backdrop-filter: blur(10px); font-size: 12px; }
+.meter .row { display: flex; justify-content: space-between; align-items: baseline; }
+.meter .row b { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.meter .row.sub { margin-top: 7px; color: #d6c9b6; }
+.meter .row.sub b { font-size: 13px; color: var(--paper); }
+.bar { margin-top: 6px; height: 5px; border-radius: 9px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; border-radius: 9px; background: linear-gradient(90deg, #d08a3c, #f3c77a); transition: width .4s ease; }
+
+.hint { position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; padding: 8px 16px; border-radius: 999px; background: var(--glass); font-size: 13px; color: #f4ede2; white-space: nowrap; transition: opacity 1s; backdrop-filter: blur(6px); max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
+.hint.fade { opacity: 0; }
+.toast { position: absolute; left: 50%; top: 22%; transform: translate(-50%, 8px); margin: 0; padding: 10px 18px; border-radius: 999px; background: var(--glass); backdrop-filter: blur(8px); font-size: 15px; font-weight: 700; color: #fff7ea; opacity: 0; transition: opacity .6s ease, transform .6s ease; text-align: center; max-width: calc(100% - 32px); }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+.clean { position: absolute; right: calc(16px + env(safe-area-inset-right)); bottom: calc(64px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 8px; padding: 13px 20px; border: 0; border-radius: 999px; background: var(--paper); color: var(--ink); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; pointer-events: auto; box-shadow: 0 8px 30px rgba(0, 0, 0, .3); animation: pulse 1.6s ease-in-out infinite; }
+.clean .dot { width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff6e2, #e9c891 60%, #c99b5c); box-shadow: 0 0 0 2px rgba(0, 0, 0, .06); }
+@keyframes pulse { 0%, 100% { box-shadow: 0 8px 30px rgba(0, 0, 0, .3), 0 0 0 0 rgba(246, 239, 227, .7); } 60% { box-shadow: 0 8px 30px rgba(0, 0, 0, .3), 0 0 0 10px rgba(246, 239, 227, 0); } }
+
+/* 빗에 쌓인 털 양 (빗 옆 작은 게이지) */
+.load { position: absolute; right: calc(16px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); width: 120px; height: 6px; border-radius: 9px; background: rgba(255, 255, 255, .14); overflow: hidden; opacity: 0; transition: opacity .5s; }
+.load.on { opacity: 1; }
+.load i { display: block; height: 100%; width: 0; background: #f1dfbf; border-radius: 9px; transition: width .2s; }
+
+.lang { position: fixed; top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); z-index: 20; display: flex; padding: 3px; border-radius: 999px; background: var(--glass); backdrop-filter: blur(8px); }
+.lang button { padding: 6px 11px; border: 0; border-radius: 999px; background: transparent; color: #e0d5c4; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.lang button.on { background: var(--paper); color: var(--ink); }
+
+@media (max-width: 640px) {
+  .meter { width: 140px; padding: 9px 12px 8px; }
+  .hint { white-space: normal; text-align: center; width: calc(100% - 28px); border-radius: 16px; font-size: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .clean { bottom: calc(86px + env(safe-area-inset-bottom)); }
+  .load { bottom: calc(76px + env(safe-area-inset-bottom)); width: 90px; }
+}
+.clean[hidden] { display: none; }
